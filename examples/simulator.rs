@@ -19,7 +19,7 @@ impl Strategy for SometimesHit {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision {
+    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision> {
         match hand.value() {
             Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
                 Decision::Double
@@ -27,6 +27,7 @@ impl Strategy for SometimesHit {
             Some(v) if v <= 11 => Decision::Hit,
             _ => Decision::Stand,
         }
+        .into()
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
@@ -69,9 +70,9 @@ impl Strategy for BasicStrategy {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision {
+    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision> {
         if hand.value().is_none() {
-            return Decision::Stand;
+            return Some(Decision::Stand);
         }
         let val = hand.value().unwrap();
         if hand.is_soft() {
@@ -116,6 +117,7 @@ impl Strategy for BasicStrategy {
                 _ => Decision::Stand,
             }
         }
+        .into()
     }
 
     fn process(&mut self, hands: &[Hand], dealer: &Hand, _outcomes: &[Outcome]) {
@@ -163,7 +165,7 @@ impl Strategy for SometimesHitTwo {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision {
+    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision> {
         match hand.value() {
             Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
                 Decision::Double
@@ -173,6 +175,7 @@ impl Strategy for SometimesHitTwo {
             Some(v) if v <= 16 && upcard.rank() >= Rank::Seven => Decision::Hit,
             _ => Decision::Stand,
         }
+        .into()
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
@@ -197,8 +200,8 @@ impl Strategy for AlwaysStand {
         None
     }
 
-    fn decide(&self, _hand: &Hand, _upcard: Card) -> Decision {
-        Decision::Stand
+    fn decide(&self, _hand: &Hand, _upcard: Card) -> Option<Decision> {
+        Some(Decision::Stand)
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}

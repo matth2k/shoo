@@ -112,8 +112,8 @@ pub trait Strategy: std::fmt::Display {
     /// Take an insurance bet
     fn insure(&self) -> Option<Bet>;
 
-    /// Make a choice based on the hand and upcard
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision;
+    /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
+    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
     /// Process the last outcome of the hand
     fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]);
@@ -132,6 +132,14 @@ pub struct Simulator<'a> {
     table: Table,
     /// The rules of the game
     rules: Rules,
+    /// Current spot at play
+    current_spot: usize,
+    /// All the spots at play
+    spots: Vec<usize>,
+    /// Current outcomes we are working on
+    outcomes: Vec<Outcome>,
+    /// Current bets we are wagering with. (strat, amt) pairs
+    bets: Vec<(usize, Bet)>,
 }
 
 impl<'a> Simulator<'a> {
@@ -154,6 +162,10 @@ impl<'a> Simulator<'a> {
             bankrolls,
             table,
             rules,
+            current_spot: 0,
+            spots: Vec::new(),
+            outcomes: Vec::new(),
+            bets: Vec::new(),
         }
     }
 
@@ -168,23 +180,27 @@ impl<'a> Simulator<'a> {
     }
 
     /// Update the bankroll and let strategies process the outcomes
-    fn process_outcomes(&mut self, spots: &[usize], bets: Vec<(usize, Bet)>, outcomes: &[Outcome]) {
-        let hands: Vec<Hand> = spots
+    fn process_outcomes(&mut self) -> Vec<Outcome> {
+        let hands: Vec<Hand> = self
+            .spots
             .iter()
             .map(|s| self.table.player_hand(*s).clone())
             .collect();
         for strat in &mut self.strategies {
-            strat.process(&hands, self.table.dealer_hand(), outcomes);
+            strat.process(&hands, self.table.dealer_hand(), &self.outcomes);
         }
 
-        self.update_bankroll(bets, outcomes);
+        let res = self.update_bankroll();
         self.table.clear_hands();
+        res
     }
 
     /// Add or subtract for the bankrolls
-    fn update_bankroll(&mut self, bets: Vec<(usize, Bet)>, outcomes: &[Outcome]) {
+    fn update_bankroll(&mut self) -> Vec<Outcome> {
         let (n, d) = self.rules.blackjack_payout;
-        for ((strat, bet), &outcome) in bets.into_iter().zip(outcomes) {
+        let bets = self.bets.clone();
+        let outcomes = self.outcomes.clone();
+        for ((strat, bet), outcome) in bets.into_iter().zip(&outcomes) {
             match outcome {
                 Outcome::Win => self.bankrolls[strat] += bet * 2,
                 Outcome::Lose => {}
@@ -193,16 +209,29 @@ impl<'a> Simulator<'a> {
                 Outcome::Forfeit => self.bankrolls[strat] += bet / 2,
             }
         }
+        self.bets.clear();
+        self.outcomes.clear();
+        outcomes
     }
 
-    /// Run a single iteration with a set of bets. Returns the outcomes of the hands.
-    fn run_hand(&mut self, mut bets: Vec<(usize, Bet)>) -> Vec<Outcome> {
+    /// Start a new hand simulation
+    ///
+    /// # Panics
+    /// If a hand was already started
+    pub fn start_hand(&mut self, bets: Vec<(usize, Bet)>) -> Option<Vec<Outcome>> {
         if bets.is_empty() {
-            return Vec::new();
+            return Some(Vec::new());
         }
 
+        if !self.bets.is_empty() {
+            panic!("Cannot start a new hand while another is in progress");
+        }
+
+        self.bets = bets;
+
         // Register the initial bettingspots
-        let mut spots: Vec<usize> = bets
+        self.spots = self
+            .bets
             .iter()
             .map(|_| self.table.get_spot())
             .collect::<Vec<_>>();
@@ -230,33 +259,42 @@ impl<'a> Simulator<'a> {
                 self.bankrolls[strat] += bet * 3;
             }
 
-            let outcomes: Vec<_> = spots.iter().map(|&i| self.table.get_outcome(i)).collect();
-            self.process_outcomes(&spots, bets, &outcomes);
-            return outcomes;
+            return Some(self.process_outcomes());
+        }
+
+        self.outcomes = vec![Outcome::Push; self.table.num_spots()];
+        self.current_spot = 0;
+        None
+    }
+
+    /// Run a single iteration with a set of bets. Returns the outcomes of the hands.
+    pub fn continue_hand(&mut self) -> Option<Vec<Outcome>> {
+        if self.bets.is_empty() {
+            return Some(Vec::new());
         }
 
         let upcard = self.table.upcard().unwrap();
-        let mut outcomes = vec![Outcome::Push; self.table.num_spots()];
-        let mut starting_spot = 0;
 
         'outer: loop {
             let mut new_bets = Vec::new();
             let mut new_spots: Vec<usize> = Vec::new();
 
-            debug_assert_eq!(spots.len(), outcomes.len());
-            debug_assert_eq!(spots.len(), bets.len());
+            debug_assert_eq!(self.spots.len(), self.outcomes.len());
+            debug_assert_eq!(self.spots.len(), self.bets.len());
 
-            'inner: for (k, (((strat, bet), outcome), spot)) in bets
+            'inner: for (k, (((strat, bet), outcome), spot)) in self
+                .bets
                 .iter_mut()
-                .zip(outcomes.iter_mut())
-                .zip(spots.iter())
+                .zip(self.outcomes.iter_mut())
+                .zip(self.spots.iter())
                 .enumerate()
-                .skip(starting_spot)
+                .skip(self.current_spot)
             {
                 'deciding: while let hand = self.table.player_hand(*spot)
                     && !hand.busted()
                 {
-                    match self.strategies[*strat].decide(hand, upcard) {
+                    self.current_spot = k;
+                    match self.strategies[*strat].decide(hand, upcard)? {
                         _ if hand.split_level() > 0
                             && hand.first().is_some_and(|c| c.is_ace())
                             && self.rules.split_aces_one_card =>
@@ -295,7 +333,7 @@ impl<'a> Simulator<'a> {
                             self.bankrolls[*strat] -= bet.clone();
                             new_spots.push(other);
                             new_bets.push((*strat, bet.clone()));
-                            starting_spot = k;
+                            self.current_spot = k;
                             break 'inner;
                         }
                         Decision::Hit | Decision::Double | Decision::Surrender => {
@@ -315,16 +353,17 @@ impl<'a> Simulator<'a> {
                 break 'outer;
             }
 
-            let insert_index = starting_spot + 1;
+            let insert_index = self.current_spot + 1;
             for _ in 0..new_bets.len() {
-                outcomes.insert(insert_index, Outcome::Push);
+                self.outcomes.insert(insert_index, Outcome::Push);
             }
-            bets.splice(insert_index..insert_index, new_bets);
-            spots.splice(insert_index..insert_index, new_spots);
+            self.bets.splice(insert_index..insert_index, new_bets);
+            self.spots.splice(insert_index..insert_index, new_spots);
         }
 
         self.table.flip_hole();
-        if outcomes
+        if self
+            .outcomes
             .iter()
             .any(|&outcome| !matches!(outcome, Outcome::Lose | Outcome::Forfeit))
         {
@@ -335,16 +374,16 @@ impl<'a> Simulator<'a> {
             }
         }
 
-        for (spot, outcome) in spots
+        for (spot, outcome) in self
+            .spots
             .iter()
-            .zip(outcomes.iter_mut())
+            .zip(self.outcomes.iter_mut())
             .filter(|(_, o)| !matches!(o, Outcome::Lose | Outcome::Forfeit))
         {
             *outcome = self.table.get_outcome(*spot);
         }
 
-        self.process_outcomes(&spots, bets, &outcomes);
-        outcomes
+        Some(self.process_outcomes())
     }
 
     /// Simulate the strategy for a number of iterations.
@@ -368,7 +407,8 @@ impl<'a> Simulator<'a> {
                 break;
             }
 
-            self.run_hand(bets);
+            self.start_hand(bets);
+            self.continue_hand();
             hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
         }
 
