@@ -436,7 +436,7 @@ impl<T: Strategy> Simulator<T> {
         Some(self.process_outcomes())
     }
 
-    /// Simulate the strategy for a number of iterations.
+    /// Simulate the strategy for a number of iterations. If a strategy decides [None], the sim is exited.
     /// Returns the bankroll state at each iter. `vec[t][i]` is the bankroll state of strategy `i` at iteration `t`.
     pub fn simulate(&mut self, iter_max: usize) -> Vec<Vec<usize>> {
         let mut hist = Vec::new();
@@ -460,6 +460,9 @@ impl<T: Strategy> Simulator<T> {
             self.start_hand(bets);
             self.continue_hand();
             hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
+            if self.hand_in_progress() {
+                return hist;
+            }
         }
 
         hist
