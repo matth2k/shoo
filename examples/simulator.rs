@@ -216,8 +216,8 @@ fn main() -> std::io::Result<()> {
 
     let mut trials = Vec::new();
     for _ in 0..20 {
-        let mut sim = Simulator::new(SometimesHitTwo, bankroll.clone(), rules.clone());
-        sim.insert(BasicStrategy::new(Some(num_decks)), bankroll.clone());
+        let mut sim = Simulator::new_boxed(SometimesHitTwo, bankroll.clone(), rules.clone());
+        sim.insert_boxed(BasicStrategy::new(Some(num_decks)), bankroll.clone());
 
         let res = sim.simulate(100000);
 

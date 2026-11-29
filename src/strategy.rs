@@ -115,9 +115,6 @@ pub trait Strategy: std::fmt::Display {
     /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
     fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
-    /// Override the current decision. Does nothing by default.
-    fn override_decision(&mut self, decision: Decision) {}
-
     /// Process the last outcome of the hand
     fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]);
 
@@ -125,10 +122,32 @@ pub trait Strategy: std::fmt::Display {
     fn shoe_shuffled(&mut self);
 }
 
+impl Strategy for Box<dyn Strategy> {
+    fn bet(&self) -> Vec<Bet> {
+        self.as_ref().bet()
+    }
+
+    fn insure(&self) -> Option<Bet> {
+        self.as_ref().insure()
+    }
+
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
+        self.as_mut().decide(hand, upcard)
+    }
+
+    fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]) {
+        self.as_mut().process(hands, dealer, outcomes)
+    }
+
+    fn shoe_shuffled(&mut self) {
+        self.as_mut().shoe_shuffled()
+    }
+}
+
 /// Run a blackjack strategy
-pub struct Simulator<'a> {
+pub struct Simulator<T: Strategy> {
     /// The strategies to run
-    strategies: Vec<Box<dyn Strategy + 'a>>,
+    strategies: Vec<T>,
     /// The bankrolls per stategy
     bankrolls: Vec<Bet>,
     /// The blackjack table to play on
@@ -145,12 +164,24 @@ pub struct Simulator<'a> {
     bets: Vec<(usize, Bet)>,
 }
 
-impl<'a> Simulator<'a> {
+/// A simulator that can run differently typed strategies.
+pub type DynSimulator = Simulator<Box<dyn Strategy>>;
+
+impl DynSimulator {
     /// Create a new simulator with the given strategy and bankroll
-    pub fn new<'b, S: Strategy + 'b>(strategy: S, bankroll: Bet, rules: Rules) -> Self
-    where
-        'b: 'a,
-    {
+    pub fn new_boxed<S: Strategy + 'static>(strategy: S, bankroll: Bet, rules: Rules) -> Self {
+        Simulator::new(Box::new(strategy), bankroll, rules)
+    }
+
+    /// Add an additional strategy to the simulator
+    pub fn insert_boxed<S: Strategy + 'static>(&mut self, strategy: S, bankroll: Bet) {
+        self.insert(Box::new(strategy), bankroll);
+    }
+}
+
+impl<T: Strategy> Simulator<T> {
+    /// Create a new simulator with the given strategy and bankroll
+    pub fn new(strategy: T, bankroll: Bet, rules: Rules) -> Self {
         let bankrolls = vec![bankroll];
         let pen_dev = if rules.random_penetration {
             Some(0.1)
@@ -158,8 +189,7 @@ impl<'a> Simulator<'a> {
             None
         };
         let table = Table::new(rules.num_decks, rules.penetration, pen_dev);
-        let boxed: Box<dyn Strategy + 'a> = Box::new(strategy);
-        let strategies = vec![boxed];
+        let strategies = vec![strategy];
         Self {
             strategies,
             bankrolls,
@@ -173,13 +203,9 @@ impl<'a> Simulator<'a> {
     }
 
     /// Add an additional strategy to the simulator
-    pub fn insert<'b, S: Strategy + 'b>(&mut self, strategy: S, bankroll: Bet)
-    where
-        'b: 'a,
-    {
+    pub fn insert(&mut self, strategy: T, bankroll: Bet) {
         self.bankrolls.push(bankroll);
-        let boxed: Box<dyn Strategy + 'a> = Box::new(strategy);
-        self.strategies.push(boxed);
+        self.strategies.push(strategy);
     }
 
     /// Update the bankroll and let strategies process the outcomes
@@ -222,12 +248,20 @@ impl<'a> Simulator<'a> {
         !self.bets.is_empty()
     }
 
-    /// Returns a mutable reference tothe ith strategy
+    /// Returns a reference to the ith strategy
     ///
     /// # Panics
     /// If `i` is out of bounds
-    pub fn get_strategy_mut(&mut self, i: usize) -> &mut dyn Strategy {
-        self.strategies[i].as_mut()
+    pub fn get_strategy(&mut self, i: usize) -> &T {
+        &self.strategies[i]
+    }
+
+    /// Returns a mutable reference to the ith strategy
+    ///
+    /// # Panics
+    /// If `i` is out of bounds
+    pub fn get_strategy_mut(&mut self, i: usize) -> &mut T {
+        &mut self.strategies[i]
     }
 
     /// Start a new hand simulation
