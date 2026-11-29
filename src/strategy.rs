@@ -115,6 +115,9 @@ pub trait Strategy: std::fmt::Display {
     /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
     fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
+    /// Override the current decision. Does nothing by default.
+    fn override_decision(&mut self, decision: Decision) {}
+
     /// Process the last outcome of the hand
     fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]);
 
@@ -212,6 +215,19 @@ impl<'a> Simulator<'a> {
         self.bets.clear();
         self.outcomes.clear();
         outcomes
+    }
+
+    /// Returns true if a hand is in progress
+    fn hand_in_progress(&self) -> bool {
+        !self.bets.is_empty()
+    }
+
+    /// Returns a mutable reference tothe ith strategy
+    ///
+    /// # Panics
+    /// If `i` is out of bounds
+    pub fn get_strategy_mut(&mut self, i: usize) -> &mut dyn Strategy {
+        self.strategies[i].as_mut()
     }
 
     /// Start a new hand simulation
