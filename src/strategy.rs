@@ -309,15 +309,20 @@ impl<T: Strategy> Simulator<T> {
             }
         }
 
+        self.outcomes = vec![Outcome::Push; self.table.num_spots()];
+
         if self.table.peek() {
             for (strat, bet) in insurance_bets {
                 self.bankrolls[strat] += bet * 3;
             }
 
+            for (spot, outcome) in self.spots.iter().zip(self.outcomes.iter_mut()) {
+                *outcome = self.table.get_outcome(*spot);
+            }
+
             return Some(self.process_outcomes());
         }
 
-        self.outcomes = vec![Outcome::Push; self.table.num_spots()];
         self.current_spot = 0;
         None
     }
