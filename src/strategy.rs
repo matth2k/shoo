@@ -220,6 +220,7 @@ impl<T: Strategy> Simulator<T> {
         }
 
         let res = self.update_bankroll();
+        self.spots.clear();
         self.table.clear_hands();
         res
     }
@@ -275,7 +276,7 @@ impl<T: Strategy> Simulator<T> {
     /// If a hand was already started
     pub fn start_hand(&mut self, bets: Vec<(usize, Bet)>) -> Option<Vec<Outcome>> {
         if bets.is_empty() {
-            return Some(Vec::new());
+            return Some(self.process_outcomes());
         }
 
         if !self.bets.is_empty() {
@@ -330,7 +331,7 @@ impl<T: Strategy> Simulator<T> {
     /// Run a single iteration with a set of bets. Returns the outcomes of the hands.
     pub fn continue_hand(&mut self) -> Option<Vec<Outcome>> {
         if self.bets.is_empty() {
-            return Some(Vec::new());
+            return Some(self.process_outcomes());
         }
 
         let upcard = self.table.upcard().unwrap();
