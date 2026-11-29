@@ -19,7 +19,7 @@ impl Strategy for SometimesHit {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision> {
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
         match hand.value() {
             Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
                 Decision::Double
@@ -70,7 +70,7 @@ impl Strategy for BasicStrategy {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision> {
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
         if hand.value().is_none() {
             return Some(Decision::Stand);
         }
@@ -165,7 +165,7 @@ impl Strategy for SometimesHitTwo {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision> {
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
         match hand.value() {
             Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
                 Decision::Double
@@ -200,7 +200,7 @@ impl Strategy for AlwaysStand {
         None
     }
 
-    fn decide(&self, _hand: &Hand, _upcard: Card) -> Option<Decision> {
+    fn decide(&mut self, _hand: &Hand, _upcard: Card) -> Option<Decision> {
         Some(Decision::Stand)
     }
 

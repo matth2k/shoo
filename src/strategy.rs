@@ -113,7 +113,7 @@ pub trait Strategy: std::fmt::Display {
     fn insure(&self) -> Option<Bet>;
 
     /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
-    fn decide(&self, hand: &Hand, upcard: Card) -> Option<Decision>;
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
     /// Process the last outcome of the hand
     fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]);
