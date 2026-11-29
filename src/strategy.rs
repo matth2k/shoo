@@ -256,6 +256,11 @@ impl<T: Strategy> Simulator<T> {
         &self.strategies[i]
     }
 
+    /// Returns the bankroll state of the ith strategy
+    pub fn get_bankroll(&self, i: usize) -> &Bet {
+        &self.bankrolls[i]
+    }
+
     /// Returns a mutable reference to the ith strategy
     ///
     /// # Panics
