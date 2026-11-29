@@ -218,7 +218,7 @@ impl<'a> Simulator<'a> {
     }
 
     /// Returns true if a hand is in progress
-    fn hand_in_progress(&self) -> bool {
+    pub fn hand_in_progress(&self) -> bool {
         !self.bets.is_empty()
     }
 
