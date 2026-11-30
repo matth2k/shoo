@@ -55,8 +55,8 @@ impl Strategy for AlwaysStand {
         None
     }
 
-    fn decide(&self, _hand: &Hand, _upcard: Card) -> Decision {
-        Decision::Stand
+    fn decide(&mut self, _hand: &Hand, _upcard: Card) -> Option<Decision> {
+        Some(Decision::Stand)
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
@@ -85,15 +85,17 @@ impl Strategy for SometimesHit {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision {
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
         match hand.value() {
             Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
-                Decision::Double
+                Some(Decision::Double)
             }
-            Some(v) if v <= 16 && hand.is_pair() && upcard.rank() <= Rank::Six => Decision::Split,
-            Some(v) if v <= 11 => Decision::Hit,
-            Some(v) if v <= 16 && upcard.rank() >= Rank::Seven => Decision::Hit,
-            _ => Decision::Stand,
+            Some(v) if v <= 16 && hand.is_pair() && upcard.rank() <= Rank::Six => {
+                Some(Decision::Split)
+            }
+            Some(v) if v <= 11 => Some(Decision::Hit),
+            Some(v) if v <= 16 && upcard.rank() >= Rank::Seven => Some(Decision::Hit),
+            _ => Some(Decision::Stand),
         }
     }
 
@@ -114,9 +116,9 @@ fn main() {
     // Get default PA ruleset (num_decks, pen, surrender, etc..)
     let rules: Rules = Rules::default();
     // Create a simulator with a strategy, bankroll, and rules
-    let mut simulator = Simulator::new(AlwaysStand, bankroll.clone(), rules);
+    let mut simulator = Simulator::new_boxed(AlwaysStand, bankroll.clone(), rules);
     // Add a second strategy with its own bankroll
-    simulator.insert(SometimesHit, bankroll);
+    simulator.insert_boxed(SometimesHit, bankroll);
 
     // Run a simulation with max number of games
     let res = simulator.simulate(50000);

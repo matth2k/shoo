@@ -168,12 +168,14 @@ pub struct Simulator<T: Strategy> {
 pub type DynSimulator = Simulator<Box<dyn Strategy>>;
 
 impl DynSimulator {
-    /// Create a new simulator with the given strategy and bankroll
+    /// Create a new simulator with the given strategy and bankroll.
+    /// This boxes the strategy to allow the simulator to host multiple strategies of different types.
     pub fn new_boxed<S: Strategy + 'static>(strategy: S, bankroll: Bet, rules: Rules) -> Self {
         Simulator::new(Box::new(strategy), bankroll, rules)
     }
 
     /// Add an additional strategy to the simulator
+    /// This boxes the strategy to allow the simulator to host multiple strategies of different types.
     pub fn insert_boxed<S: Strategy + 'static>(&mut self, strategy: S, bankroll: Bet) {
         self.insert(Box::new(strategy), bankroll);
     }
@@ -258,6 +260,9 @@ impl<T: Strategy> Simulator<T> {
     }
 
     /// Returns the bankroll state of the ith strategy
+    ///
+    /// # Panics
+    /// If `i` is out of bounds
     pub fn get_bankroll(&self, i: usize) -> &Bet {
         &self.bankrolls[i]
     }
