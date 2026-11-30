@@ -275,7 +275,7 @@ impl<T: Strategy> Simulator<T> {
     ///
     /// # Panics
     /// If a hand was already started
-    pub fn start_hand(&mut self) -> Option<Vec<Outcome>> {
+    pub fn deal_hand(&mut self) -> Option<Vec<Outcome>> {
         let mut bets = Vec::new();
         for (i, strat) in self.strategies.iter().enumerate() {
             for bet in strat.bet().into_iter().take(self.rules.max_no_hands) {
@@ -465,7 +465,7 @@ impl<T: Strategy> Simulator<T> {
         hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
 
         for _ in 0..iter_max {
-            self.start_hand();
+            self.deal_hand();
             self.continue_hand();
             hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
             if self.hand_in_progress() {
