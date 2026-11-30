@@ -10,6 +10,18 @@ impl Display for SometimesHit {
     }
 }
 
+impl SometimesHit {
+    fn strat(&self, hand: &Hand, upcard: Card) -> Decision {
+        match hand.value() {
+            Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
+                Decision::Double
+            }
+            Some(v) if v <= 11 => Decision::Hit,
+            _ => Decision::Stand,
+        }
+    }
+}
+
 impl Strategy for SometimesHit {
     fn bet(&self) -> Vec<Bet> {
         vec![Bet::from(shoo::Chip::Five); 2]
@@ -20,14 +32,7 @@ impl Strategy for SometimesHit {
     }
 
     fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
-        match hand.value() {
-            Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
-                Decision::Double
-            }
-            Some(v) if v <= 11 => Decision::Hit,
-            _ => Decision::Stand,
-        }
-        .into()
+        Some(self.strat(hand, upcard))
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
