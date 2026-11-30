@@ -270,11 +270,22 @@ impl<T: Strategy> Simulator<T> {
         &mut self.strategies[i]
     }
 
-    /// Start a new hand simulation
+    /// Start a new hand simulation.
+    /// This prompts the strategies to make their bets.
     ///
     /// # Panics
     /// If a hand was already started
-    pub fn start_hand(&mut self, bets: Vec<(usize, Bet)>) -> Option<Vec<Outcome>> {
+    pub fn start_hand(&mut self) -> Option<Vec<Outcome>> {
+        let mut bets = Vec::new();
+        for (i, strat) in self.strategies.iter().enumerate() {
+            for bet in strat.bet().into_iter().take(self.rules.max_no_hands) {
+                if self.bankrolls[i] >= bet {
+                    self.bankrolls[i] -= bet.clone();
+                    bets.push((i, bet));
+                }
+            }
+        }
+
         if bets.is_empty() {
             return Some(Vec::new());
         }
@@ -454,21 +465,7 @@ impl<T: Strategy> Simulator<T> {
         hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
 
         for _ in 0..iter_max {
-            let mut bets = Vec::new();
-            for (i, strat) in self.strategies.iter().enumerate() {
-                for bet in strat.bet().into_iter().take(self.rules.max_no_hands) {
-                    if self.bankrolls[i] >= bet {
-                        self.bankrolls[i] -= bet.clone();
-                        bets.push((i, bet));
-                    }
-                }
-            }
-
-            if bets.is_empty() {
-                break;
-            }
-
-            self.start_hand(bets);
+            self.start_hand();
             self.continue_hand();
             hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
             if self.hand_in_progress() {
