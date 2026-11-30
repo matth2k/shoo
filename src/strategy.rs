@@ -112,8 +112,8 @@ pub trait Strategy: std::fmt::Display {
     /// Take an insurance bet
     fn insure(&self) -> Option<Bet>;
 
-    /// Make a choice based on the hand and upcard
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision;
+    /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
     /// Process the last outcome of the hand
     fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]);
@@ -122,24 +122,68 @@ pub trait Strategy: std::fmt::Display {
     fn shoe_shuffled(&mut self);
 }
 
+impl Strategy for Box<dyn Strategy> {
+    fn bet(&self) -> Vec<Bet> {
+        self.as_ref().bet()
+    }
+
+    fn insure(&self) -> Option<Bet> {
+        self.as_ref().insure()
+    }
+
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
+        self.as_mut().decide(hand, upcard)
+    }
+
+    fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]) {
+        self.as_mut().process(hands, dealer, outcomes)
+    }
+
+    fn shoe_shuffled(&mut self) {
+        self.as_mut().shoe_shuffled()
+    }
+}
+
 /// Run a blackjack strategy
-pub struct Simulator<'a> {
+pub struct Simulator<T: Strategy> {
     /// The strategies to run
-    strategies: Vec<Box<dyn Strategy + 'a>>,
+    strategies: Vec<T>,
     /// The bankrolls per stategy
     bankrolls: Vec<Bet>,
     /// The blackjack table to play on
     table: Table,
     /// The rules of the game
     rules: Rules,
+    /// Current spot at play
+    current_spot: usize,
+    /// All the spots at play
+    spots: Vec<usize>,
+    /// Current outcomes we are working on
+    outcomes: Vec<Outcome>,
+    /// Current bets we are wagering with. (strat, amt) pairs
+    bets: Vec<(usize, Bet)>,
 }
 
-impl<'a> Simulator<'a> {
+/// A simulator that can run differently typed strategies.
+pub type DynSimulator = Simulator<Box<dyn Strategy>>;
+
+impl DynSimulator {
+    /// Create a new simulator with the given strategy and bankroll.
+    /// This boxes the strategy to allow the simulator to host multiple strategies of different types.
+    pub fn new_boxed<S: Strategy + 'static>(strategy: S, bankroll: Bet, rules: Rules) -> Self {
+        Simulator::new(Box::new(strategy), bankroll, rules)
+    }
+
+    /// Add an additional strategy to the simulator
+    /// This boxes the strategy to allow the simulator to host multiple strategies of different types.
+    pub fn insert_boxed<S: Strategy + 'static>(&mut self, strategy: S, bankroll: Bet) {
+        self.insert(Box::new(strategy), bankroll);
+    }
+}
+
+impl<T: Strategy> Simulator<T> {
     /// Create a new simulator with the given strategy and bankroll
-    pub fn new<'b, S: Strategy + 'b>(strategy: S, bankroll: Bet, rules: Rules) -> Self
-    where
-        'b: 'a,
-    {
+    pub fn new(strategy: T, bankroll: Bet, rules: Rules) -> Self {
         let bankrolls = vec![bankroll];
         let pen_dev = if rules.random_penetration {
             Some(0.1)
@@ -147,44 +191,48 @@ impl<'a> Simulator<'a> {
             None
         };
         let table = Table::new(rules.num_decks, rules.penetration, pen_dev);
-        let boxed: Box<dyn Strategy + 'a> = Box::new(strategy);
-        let strategies = vec![boxed];
+        let strategies = vec![strategy];
         Self {
             strategies,
             bankrolls,
             table,
             rules,
+            current_spot: 0,
+            spots: Vec::new(),
+            outcomes: Vec::new(),
+            bets: Vec::new(),
         }
     }
 
     /// Add an additional strategy to the simulator
-    pub fn insert<'b, S: Strategy + 'b>(&mut self, strategy: S, bankroll: Bet)
-    where
-        'b: 'a,
-    {
+    pub fn insert(&mut self, strategy: T, bankroll: Bet) {
         self.bankrolls.push(bankroll);
-        let boxed: Box<dyn Strategy + 'a> = Box::new(strategy);
-        self.strategies.push(boxed);
+        self.strategies.push(strategy);
     }
 
     /// Update the bankroll and let strategies process the outcomes
-    fn process_outcomes(&mut self, spots: &[usize], bets: Vec<(usize, Bet)>, outcomes: &[Outcome]) {
-        let hands: Vec<Hand> = spots
+    fn process_outcomes(&mut self) -> Vec<Outcome> {
+        let hands: Vec<Hand> = self
+            .spots
             .iter()
             .map(|s| self.table.player_hand(*s).clone())
             .collect();
         for strat in &mut self.strategies {
-            strat.process(&hands, self.table.dealer_hand(), outcomes);
+            strat.process(&hands, self.table.dealer_hand(), &self.outcomes);
         }
 
-        self.update_bankroll(bets, outcomes);
+        let res = self.update_bankroll();
+        self.spots.clear();
         self.table.clear_hands();
+        res
     }
 
     /// Add or subtract for the bankrolls
-    fn update_bankroll(&mut self, bets: Vec<(usize, Bet)>, outcomes: &[Outcome]) {
+    fn update_bankroll(&mut self) -> Vec<Outcome> {
         let (n, d) = self.rules.blackjack_payout;
-        for ((strat, bet), &outcome) in bets.into_iter().zip(outcomes) {
+        let bets = self.bets.clone();
+        let outcomes = self.outcomes.clone();
+        for ((strat, bet), outcome) in bets.into_iter().zip(&outcomes) {
             match outcome {
                 Outcome::Win => self.bankrolls[strat] += bet * 2,
                 Outcome::Lose => {}
@@ -193,16 +241,70 @@ impl<'a> Simulator<'a> {
                 Outcome::Forfeit => self.bankrolls[strat] += bet / 2,
             }
         }
+        self.bets.clear();
+        self.outcomes.clear();
+        outcomes
     }
 
-    /// Run a single iteration with a set of bets. Returns the outcomes of the hands.
-    fn run_hand(&mut self, mut bets: Vec<(usize, Bet)>) -> Vec<Outcome> {
-        if bets.is_empty() {
-            return Vec::new();
+    /// Returns true if a hand is in progress
+    pub fn hand_in_progress(&self) -> bool {
+        !self.bets.is_empty()
+    }
+
+    /// Returns a reference to the ith strategy
+    ///
+    /// # Panics
+    /// If `i` is out of bounds
+    pub fn get_strategy(&mut self, i: usize) -> &T {
+        &self.strategies[i]
+    }
+
+    /// Returns the bankroll state of the ith strategy
+    ///
+    /// # Panics
+    /// If `i` is out of bounds
+    pub fn get_bankroll(&self, i: usize) -> &Bet {
+        &self.bankrolls[i]
+    }
+
+    /// Returns a mutable reference to the ith strategy
+    ///
+    /// # Panics
+    /// If `i` is out of bounds
+    pub fn get_strategy_mut(&mut self, i: usize) -> &mut T {
+        &mut self.strategies[i]
+    }
+
+    /// Start a new hand simulation.
+    /// This prompts the strategies to make their bets.
+    /// Returns [Some] if the game instantly ends (blackjack, no bets)
+    ///
+    /// # Panics
+    /// If a hand was already started
+    pub fn deal_hand(&mut self) -> Option<Vec<Outcome>> {
+        let mut bets = Vec::new();
+        for (i, strat) in self.strategies.iter().enumerate() {
+            for bet in strat.bet().into_iter().take(self.rules.max_no_hands) {
+                if self.bankrolls[i] >= bet {
+                    self.bankrolls[i] -= bet.clone();
+                    bets.push((i, bet));
+                }
+            }
         }
 
+        if bets.is_empty() {
+            return Some(Vec::new());
+        }
+
+        if !self.bets.is_empty() {
+            panic!("Cannot start a new hand while another is in progress");
+        }
+
+        self.bets = bets;
+
         // Register the initial bettingspots
-        let mut spots: Vec<usize> = bets
+        self.spots = self
+            .bets
             .iter()
             .map(|_| self.table.get_spot())
             .collect::<Vec<_>>();
@@ -225,38 +327,53 @@ impl<'a> Simulator<'a> {
             }
         }
 
+        self.outcomes = vec![Outcome::Push; self.table.num_spots()];
+
         if self.table.peek() {
             for (strat, bet) in insurance_bets {
                 self.bankrolls[strat] += bet * 3;
             }
 
-            let outcomes: Vec<_> = spots.iter().map(|&i| self.table.get_outcome(i)).collect();
-            self.process_outcomes(&spots, bets, &outcomes);
-            return outcomes;
+            for (spot, outcome) in self.spots.iter().zip(self.outcomes.iter_mut()) {
+                *outcome = self.table.get_outcome(*spot);
+            }
+
+            return Some(self.process_outcomes());
+        }
+
+        self.current_spot = 0;
+        None
+    }
+
+    /// Continues the dealt hand in its current state. Will recall the last strategy that is making a decision.
+    /// Returns [Some] if the hand is finished.
+    pub fn continue_hand(&mut self) -> Option<Vec<Outcome>> {
+        if self.bets.is_empty() {
+            return Some(Vec::new());
         }
 
         let upcard = self.table.upcard().unwrap();
-        let mut outcomes = vec![Outcome::Push; self.table.num_spots()];
-        let mut starting_spot = 0;
 
         'outer: loop {
             let mut new_bets = Vec::new();
             let mut new_spots: Vec<usize> = Vec::new();
 
-            debug_assert_eq!(spots.len(), outcomes.len());
-            debug_assert_eq!(spots.len(), bets.len());
+            debug_assert_eq!(self.spots.len(), self.outcomes.len());
+            debug_assert_eq!(self.spots.len(), self.bets.len());
 
-            'inner: for (k, (((strat, bet), outcome), spot)) in bets
+            'inner: for (k, (((strat, bet), outcome), spot)) in self
+                .bets
                 .iter_mut()
-                .zip(outcomes.iter_mut())
-                .zip(spots.iter())
+                .zip(self.outcomes.iter_mut())
+                .zip(self.spots.iter())
                 .enumerate()
-                .skip(starting_spot)
+                .skip(self.current_spot)
             {
                 'deciding: while let hand = self.table.player_hand(*spot)
                     && !hand.busted()
                 {
-                    match self.strategies[*strat].decide(hand, upcard) {
+                    self.current_spot = k;
+                    match self.strategies[*strat].decide(hand, upcard)? {
                         _ if hand.split_level() > 0
                             && hand.first().is_some_and(|c| c.is_ace())
                             && self.rules.split_aces_one_card =>
@@ -295,7 +412,7 @@ impl<'a> Simulator<'a> {
                             self.bankrolls[*strat] -= bet.clone();
                             new_spots.push(other);
                             new_bets.push((*strat, bet.clone()));
-                            starting_spot = k;
+                            self.current_spot = k;
                             break 'inner;
                         }
                         Decision::Hit | Decision::Double | Decision::Surrender => {
@@ -315,16 +432,17 @@ impl<'a> Simulator<'a> {
                 break 'outer;
             }
 
-            let insert_index = starting_spot + 1;
+            let insert_index = self.current_spot + 1;
             for _ in 0..new_bets.len() {
-                outcomes.insert(insert_index, Outcome::Push);
+                self.outcomes.insert(insert_index, Outcome::Push);
             }
-            bets.splice(insert_index..insert_index, new_bets);
-            spots.splice(insert_index..insert_index, new_spots);
+            self.bets.splice(insert_index..insert_index, new_bets);
+            self.spots.splice(insert_index..insert_index, new_spots);
         }
 
         self.table.flip_hole();
-        if outcomes
+        if self
+            .outcomes
             .iter()
             .any(|&outcome| !matches!(outcome, Outcome::Lose | Outcome::Forfeit))
         {
@@ -335,41 +453,31 @@ impl<'a> Simulator<'a> {
             }
         }
 
-        for (spot, outcome) in spots
+        for (spot, outcome) in self
+            .spots
             .iter()
-            .zip(outcomes.iter_mut())
+            .zip(self.outcomes.iter_mut())
             .filter(|(_, o)| !matches!(o, Outcome::Lose | Outcome::Forfeit))
         {
             *outcome = self.table.get_outcome(*spot);
         }
 
-        self.process_outcomes(&spots, bets, &outcomes);
-        outcomes
+        Some(self.process_outcomes())
     }
 
-    /// Simulate the strategy for a number of iterations.
+    /// Simulate the strategy for a number of iterations. If a strategy decides [None], the sim is exited.
     /// Returns the bankroll state at each iter. `vec[t][i]` is the bankroll state of strategy `i` at iteration `t`.
     pub fn simulate(&mut self, iter_max: usize) -> Vec<Vec<usize>> {
         let mut hist = Vec::new();
         hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
 
         for _ in 0..iter_max {
-            let mut bets = Vec::new();
-            for (i, strat) in self.strategies.iter().enumerate() {
-                for bet in strat.bet().into_iter().take(self.rules.max_no_hands) {
-                    if self.bankrolls[i] >= bet {
-                        self.bankrolls[i] -= bet.clone();
-                        bets.push((i, bet));
-                    }
-                }
-            }
-
-            if bets.is_empty() {
-                break;
-            }
-
-            self.run_hand(bets);
+            self.deal_hand();
+            self.continue_hand();
             hist.push(self.bankrolls.iter().map(|b| b.units()).collect::<Vec<_>>());
+            if self.hand_in_progress() {
+                return hist;
+            }
         }
 
         hist

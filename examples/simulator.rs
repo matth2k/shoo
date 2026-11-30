@@ -10,6 +10,18 @@ impl Display for SometimesHit {
     }
 }
 
+impl SometimesHit {
+    fn strat(&self, hand: &Hand, upcard: Card) -> Decision {
+        match hand.value() {
+            Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
+                Decision::Double
+            }
+            Some(v) if v <= 11 => Decision::Hit,
+            _ => Decision::Stand,
+        }
+    }
+}
+
 impl Strategy for SometimesHit {
     fn bet(&self) -> Vec<Bet> {
         vec![Bet::from(shoo::Chip::Five); 2]
@@ -19,14 +31,8 @@ impl Strategy for SometimesHit {
         None
     }
 
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision {
-        match hand.value() {
-            Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
-                Decision::Double
-            }
-            Some(v) if v <= 11 => Decision::Hit,
-            _ => Decision::Stand,
-        }
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
+        Some(self.strat(hand, upcard))
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
@@ -44,32 +50,8 @@ impl Display for BasicStrategy {
     }
 }
 
-impl Strategy for BasicStrategy {
-    fn bet(&self) -> Vec<Bet> {
-        if self.counter.is_none() {
-            return vec![Bet::from(shoo::Chip::Five); 1];
-        }
-
-        match self.counter.as_ref().unwrap().count() {
-            c if c < 1.0 => vec![Bet::from(shoo::Chip::One); 1],
-            c if c < 2.0 => vec![Bet::from(shoo::Chip::Five) * 4; 2],
-            c if c < 3.0 => vec![Bet::from(shoo::Chip::Five) * 8; 2],
-            c if c < 12.0 => vec![Bet::from(shoo::Chip::Five) * 16; 2],
-            _ => vec![Bet::from(shoo::Chip::Five); 1],
-        }
-    }
-
-    fn insure(&self) -> Option<Bet> {
-        if let Some(counter) = &self.counter
-            && counter.count() >= 3.0
-        {
-            return Some(Bet::from(shoo::Chip::Hundred));
-        }
-
-        None
-    }
-
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision {
+impl BasicStrategy {
+    fn strat(&self, hand: &Hand, upcard: Card) -> Decision {
         if hand.value().is_none() {
             return Decision::Stand;
         }
@@ -117,6 +99,36 @@ impl Strategy for BasicStrategy {
             }
         }
     }
+}
+
+impl Strategy for BasicStrategy {
+    fn bet(&self) -> Vec<Bet> {
+        if self.counter.is_none() {
+            return vec![Bet::from(shoo::Chip::Five); 1];
+        }
+
+        match self.counter.as_ref().unwrap().count() {
+            c if c < 1.0 => vec![Bet::from(shoo::Chip::One); 1],
+            c if c < 2.0 => vec![Bet::from(shoo::Chip::Five) * 4; 2],
+            c if c < 3.0 => vec![Bet::from(shoo::Chip::Five) * 8; 2],
+            c if c < 12.0 => vec![Bet::from(shoo::Chip::Five) * 16; 2],
+            _ => vec![Bet::from(shoo::Chip::Five); 1],
+        }
+    }
+
+    fn insure(&self) -> Option<Bet> {
+        if let Some(counter) = &self.counter
+            && counter.count() >= 3.0
+        {
+            return Some(Bet::from(shoo::Chip::Hundred));
+        }
+
+        None
+    }
+
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
+        Some(self.strat(hand, upcard))
+    }
 
     fn process(&mut self, hands: &[Hand], dealer: &Hand, _outcomes: &[Outcome]) {
         if let Some(counter) = &mut self.counter {
@@ -154,16 +166,8 @@ impl Display for SometimesHitTwo {
     }
 }
 
-impl Strategy for SometimesHitTwo {
-    fn bet(&self) -> Vec<Bet> {
-        vec![Bet::from(shoo::Chip::Five); 2]
-    }
-
-    fn insure(&self) -> Option<Bet> {
-        None
-    }
-
-    fn decide(&self, hand: &Hand, upcard: Card) -> Decision {
+impl SometimesHitTwo {
+    fn strat(&self, hand: &Hand, upcard: Card) -> Decision {
         match hand.value() {
             Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
                 Decision::Double
@@ -173,6 +177,20 @@ impl Strategy for SometimesHitTwo {
             Some(v) if v <= 16 && upcard.rank() >= Rank::Seven => Decision::Hit,
             _ => Decision::Stand,
         }
+    }
+}
+
+impl Strategy for SometimesHitTwo {
+    fn bet(&self) -> Vec<Bet> {
+        vec![Bet::from(shoo::Chip::Five); 2]
+    }
+
+    fn insure(&self) -> Option<Bet> {
+        None
+    }
+
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
+        Some(self.strat(hand, upcard))
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
@@ -197,8 +215,8 @@ impl Strategy for AlwaysStand {
         None
     }
 
-    fn decide(&self, _hand: &Hand, _upcard: Card) -> Decision {
-        Decision::Stand
+    fn decide(&mut self, _hand: &Hand, _upcard: Card) -> Option<Decision> {
+        Some(Decision::Stand)
     }
 
     fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
@@ -213,8 +231,8 @@ fn main() -> std::io::Result<()> {
 
     let mut trials = Vec::new();
     for _ in 0..20 {
-        let mut sim = Simulator::new(SometimesHitTwo, bankroll.clone(), rules.clone());
-        sim.insert(BasicStrategy::new(Some(num_decks)), bankroll.clone());
+        let mut sim = Simulator::new_boxed(SometimesHitTwo, bankroll.clone(), rules.clone());
+        sim.insert_boxed(BasicStrategy::new(Some(num_decks)), bankroll.clone());
 
         let res = sim.simulate(100000);
 
