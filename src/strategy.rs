@@ -272,6 +272,7 @@ impl<T: Strategy> Simulator<T> {
 
     /// Start a new hand simulation.
     /// This prompts the strategies to make their bets.
+    /// Returns [Some] if the game instantly ends (blackjack, no bets)
     ///
     /// # Panics
     /// If a hand was already started
@@ -339,7 +340,8 @@ impl<T: Strategy> Simulator<T> {
         None
     }
 
-    /// Run a single iteration with a set of bets. Returns the outcomes of the hands.
+    /// Continues the dealt hand in its current state. Will recall the last strategy that is making a decision.
+    /// Returns [Some] if the hand is finished.
     pub fn continue_hand(&mut self) -> Option<Vec<Outcome>> {
         if self.bets.is_empty() {
             return Some(Vec::new());
