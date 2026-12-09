@@ -210,6 +210,11 @@ impl Hand {
         self.cards.first().copied()
     }
 
+    /// Returns the last card in the hand
+    pub fn last(&self) -> Option<Card> {
+        self.cards.last().copied()
+    }
+
     /// Splits the hand if it is a pair
     pub fn split_hand(self) -> Result<(Hand, Hand), Hand> {
         if !self.is_pair() {
