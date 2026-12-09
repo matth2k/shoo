@@ -339,6 +339,12 @@ impl<T: Strategy> Simulator<T> {
             }
 
             return Some(self.process_outcomes());
+        } else {
+            for (spot, outcome) in self.spots.iter().zip(self.outcomes.iter_mut()) {
+                if self.table.player_hand(*spot).blackjack() {
+                    *outcome = Outcome::Blackjack;
+                }
+            }
         }
 
         self.current_spot = 0;
@@ -441,11 +447,12 @@ impl<T: Strategy> Simulator<T> {
         }
 
         self.table.flip_hole();
-        if self
-            .outcomes
-            .iter()
-            .any(|&outcome| !matches!(outcome, Outcome::Lose | Outcome::Forfeit))
-        {
+        if self.outcomes.iter().any(|&outcome| {
+            !matches!(
+                outcome,
+                Outcome::Lose | Outcome::Forfeit | Outcome::Blackjack
+            )
+        }) {
             while let Some(v) = self.table.dealer_value()
                 && (v < 17 || (v == 17 && self.table.dealer_hand().is_soft() && !self.rules.s17))
             {
@@ -457,7 +464,7 @@ impl<T: Strategy> Simulator<T> {
             .spots
             .iter()
             .zip(self.outcomes.iter_mut())
-            .filter(|(_, o)| !matches!(o, Outcome::Lose | Outcome::Forfeit))
+            .filter(|(_, o)| !matches!(o, Outcome::Lose | Outcome::Forfeit | Outcome::Blackjack))
         {
             *outcome = self.table.get_outcome(*spot);
         }

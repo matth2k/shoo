@@ -33,7 +33,7 @@ impl Value {
 }
 
 /// Represents a hand of cards in blackjack
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hand {
     /// The cards in the order they were dealt
     cards: Vec<Card>,
