@@ -110,16 +110,22 @@ pub trait Strategy: std::fmt::Display {
     fn bet(&self) -> Vec<Bet>;
 
     /// Take an insurance bet
-    fn insure(&self) -> Option<Bet>;
+    fn insure(&self) -> Option<Bet> {
+        None
+    }
+
+    /// A hook called before the first decision is requested.
+    /// `decide()` is not always called (dealer or player Blackjack).
+    fn new_hand(&mut self, _hand: &Hand, _upcard: Card) {}
 
     /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
     fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
-    /// Process the last outcome of the hand
+    /// Process the outcomes of all the hands in the last iteration.
     fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]);
 
     /// Hook for when the cards are shuffled. This is useful for card counting strategies.
-    fn shoe_shuffled(&mut self);
+    fn shoe_shuffled(&mut self) {}
 }
 
 impl Strategy for Box<dyn Strategy> {
@@ -325,6 +331,12 @@ impl<T: Strategy> Simulator<T> {
                     insurance_bets.push((i, bet));
                 }
             }
+        }
+
+        let upcard = self.table.upcard().unwrap();
+        for (spot, (strat, _)) in self.spots.iter().zip(self.bets.iter()) {
+            let hand = self.table.player_hand(*spot);
+            self.strategies[*strat].new_hand(hand, upcard);
         }
 
         self.outcomes = vec![Outcome::Push; self.table.num_spots()];
