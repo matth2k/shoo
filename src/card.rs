@@ -139,4 +139,9 @@ impl Card {
     pub fn is_ace(&self) -> bool {
         self.rank == Rank::Ace
     }
+
+    /// Returns true if the card counts as 10 (10, J, Q, K)
+    pub fn is_ten(&self) -> bool {
+        matches!(self.rank, Rank::Ten | Rank::Jack | Rank::Queen | Rank::King)
+    }
 }
