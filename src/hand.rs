@@ -95,7 +95,12 @@ impl Hand {
             Value::Bust => Value::Bust,
             Value::Hard(v) => {
                 let possible_vals: Vec<u8> = card.values().iter().map(|&x| x + v).collect();
-                if self.cards.len() == 1 && v == 10 && card.is_ace() {
+                if self.cards.len() == 1
+                    && v == 10
+                    && card.is_ace()
+                    && !self.dirty
+                    && self.split_level == 0
+                {
                     Value::Blackjack
                 } else if possible_vals.iter().all(|x| *x > 21) {
                     Value::Bust
@@ -121,7 +126,12 @@ impl Hand {
                     }
                 }
 
-                if self.cards.len() == 1 && v == 11 && card.values()[0] == 10 {
+                if self.cards.len() == 1
+                    && v == 11
+                    && card.values()[0] == 10
+                    && !self.dirty
+                    && self.split_level == 0
+                {
                     Value::Blackjack
                 } else if all_vals.iter().all(|(x, _)| *x > 21) {
                     Value::Bust
@@ -176,7 +186,7 @@ impl Hand {
 
     /// Returns true if the hand is a pair (can split)
     pub fn is_pair(&self) -> bool {
-        self.cards.len() == 2 && self.cards[0].rank() == self.cards[1].rank()
+        self.cards.len() == 2 && self.cards[0].max_value() == self.cards[1].max_value()
     }
 
     /// Returns true if the hand is a soft hand (contains an ace counted as 11)
