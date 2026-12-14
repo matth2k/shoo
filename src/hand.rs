@@ -43,6 +43,8 @@ pub struct Hand {
     val: Value,
     /// The level of splitting
     split_level: usize,
+    /// If the hand has been touched by a decision
+    dirty: bool,
 }
 
 impl Default for Hand {
@@ -52,6 +54,7 @@ impl Default for Hand {
             num_aces: 0,
             val: Value::Hard(0),
             split_level: 0,
+            dirty: false,
         }
     }
 }
@@ -138,6 +141,10 @@ impl Hand {
         }
 
         self.cards.push(card);
+
+        if self.cards.len() > 2 {
+            self.dirty = true;
+        }
 
         debug_assert!(self.verify());
     }
@@ -227,6 +234,7 @@ impl Hand {
         let mut hand1 = Hand::default();
         hand1.insert(first);
         hand1.split_level = self.split_level + 1;
+        hand1.dirty = true;
 
         let mut hand2 = Hand::default();
         hand2.insert(second);
@@ -238,6 +246,11 @@ impl Hand {
     /// Returns the split level of a hand. 0 means never split
     pub fn split_level(&self) -> usize {
         self.split_level
+    }
+
+    /// Returns true if the hand has been touched by a decision
+    pub fn dirty(&self) -> bool {
+        self.dirty
     }
 }
 
