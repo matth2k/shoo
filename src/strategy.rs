@@ -118,7 +118,7 @@ pub trait Strategy: std::fmt::Display {
     fn dealt_hand(&mut self, _hand: &Hand, _upcard: Card) {}
 
     /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
-    /// This is called one extra time when the turn ends with the hand's final state.
+    /// Calls to the hand end when the hand is stood on or busted.
     fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
     /// Process the outcomes of all the hands in the last iteration.
@@ -411,6 +411,7 @@ impl<T: Strategy> Simulator<T> {
                             if self.table.player_hand(*spot).busted() {
                                 *outcome = self.table.get_outcome(*spot);
                             }
+                            self.strategies[*strat].decide(self.table.player_hand(*spot), upcard);
                             break 'deciding;
                         }
                         Decision::Surrender if hand.len() == 2 && self.rules.late_surrender => {
@@ -436,6 +437,8 @@ impl<T: Strategy> Simulator<T> {
                         Decision::Hit | Decision::Double | Decision::Surrender => {
                             self.table.player_hit(*spot);
                             if self.table.player_hand(*spot).busted() {
+                                self.strategies[*strat]
+                                    .decide(self.table.player_hand(*spot), upcard);
                                 *outcome = self.table.get_outcome(*spot);
                             }
                         }
@@ -444,7 +447,6 @@ impl<T: Strategy> Simulator<T> {
                         }
                     }
                 }
-                self.strategies[*strat].decide(self.table.player_hand(*spot), upcard);
             }
 
             if new_bets.is_empty() {
