@@ -96,6 +96,37 @@ impl Rules {
             late_surrender: true,
         }
     }
+
+    /// Returns true if the hand can be split against the rules
+    pub fn can_split(&self, hand: &Hand) -> bool {
+        if !hand.is_pair() {
+            return false;
+        }
+
+        let front = hand.first().unwrap();
+        self.splittable.contains(&front.rank())
+            && hand.split_level() < self.max_split_level
+            && !(front.is_ace() && !self.resplit_aces && hand.split_level() > 0)
+    }
+
+    /// Returns true if the hand can be doubled against the rules
+    pub fn can_double(&self, hand: &Hand) -> bool {
+        let Some(v) = hand.value() else {
+            return false;
+        };
+
+        hand.len() == 2
+            && self.doubleable.contains(&v)
+            && (self.double_after_split || hand.split_level() == 0)
+    }
+
+    /// Returns true if the hand is forced to stand (like splitting aces)
+    pub fn must_stand(&self, hand: &Hand) -> bool {
+        self.split_aces_one_card
+            && hand.len() > 1
+            && hand.split_level() > 0
+            && hand.first().is_some_and(|c| c.is_ace())
+    }
 }
 
 impl Default for Rules {
@@ -118,7 +149,7 @@ pub trait Strategy: std::fmt::Display {
     fn dealt_hand(&mut self, _hand: &Hand, _upcard: Card) {}
 
     /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
-    /// Calls to the hand end when the hand is stood on or busted.
+    /// The last call to `decide()` occurs when the player stands, surrenders, doubles, busts, or is force-stood.
     fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
     /// Process the outcomes of all the hands in the last iteration.
@@ -150,7 +181,8 @@ impl Strategy for Box<dyn Strategy> {
     }
 }
 
-/// Run a blackjack strategy
+/// Run a blackjack strategy. Invalid doubles fall back to hits, splits to stands, and surrenders to hits.
+/// Invalid bets are ignored.
 pub struct Simulator<T: Strategy> {
     /// The strategies to run
     strategies: Vec<T>,
@@ -391,19 +423,15 @@ impl<T: Strategy> Simulator<T> {
                     && !hand.busted()
                 {
                     self.current_spot = k;
+
+                    if self.rules.must_stand(hand) {
+                        self.strategies[*strat].decide(self.table.player_hand(*spot), upcard);
+                        break 'deciding;
+                    }
+
                     match self.strategies[*strat].decide(hand, upcard)? {
-                        _ if hand.split_level() > 0
-                            && hand.first().is_some_and(|c| c.is_ace())
-                            && self.rules.split_aces_one_card =>
-                        {
-                            break 'deciding;
-                        }
                         Decision::Double
-                            if hand.len() == 2
-                                && self.bankrolls[*strat] >= *bet
-                                && let Some(v) = hand.value()
-                                && self.rules.doubleable.contains(&v)
-                                && (self.rules.double_after_split || hand.split_level() == 0) =>
+                            if self.bankrolls[*strat] >= *bet && self.rules.can_double(hand) =>
                         {
                             self.bankrolls[*strat] -= bet.clone();
                             *bet = bet.clone() * 2;
@@ -420,12 +448,7 @@ impl<T: Strategy> Simulator<T> {
                         }
                         Decision::Split
                             if self.bankrolls[*strat] >= *bet
-                                && let Some(front) = hand.first()
-                                && self.rules.splittable.contains(&front.rank())
-                                && hand.split_level() < self.rules.max_split_level
-                                && !(front.is_ace()
-                                    && !self.rules.resplit_aces
-                                    && hand.split_level() > 0)
+                                && self.rules.can_split(hand)
                                 && let Some((_, other)) = self.table.player_split(*spot) =>
                         {
                             self.bankrolls[*strat] -= bet.clone();
