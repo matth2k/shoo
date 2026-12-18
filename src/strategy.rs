@@ -533,3 +533,97 @@ impl<T: Strategy> Simulator<T> {
         &self.rules
     }
 }
+
+/// Basic strategy for PA blackjack variants
+///
+/// # See
+/// - [Rules::pennsylvania]
+#[derive(Clone)]
+pub struct PABasicStrategy {
+    /// Bets to place
+    bets: Vec<Bet>,
+}
+
+impl std::fmt::Display for PABasicStrategy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PABasicStrategy")
+    }
+}
+
+impl PABasicStrategy {
+    /// Create a new PA basic strategy with the given bets
+    pub fn new(bets: Vec<Bet>) -> Self {
+        Self { bets }
+    }
+}
+
+impl PABasicStrategy {
+    /// Returns true if the hand should be split
+    fn decide_pair(rank: u8, upcard: u8) -> bool {
+        matches!(
+            (rank, upcard),
+            (11, _) | (9, 8..=9) | (8, _) | (7, 7) | (6..=9, 2..=6) | (4, 5..=6) | (2..=3, 2..=7)
+        )
+    }
+
+    fn decide_soft(hand: &Hand, upcard: u8) -> Decision {
+        let Some(val) = hand.value() else {
+            return Decision::Stand;
+        };
+
+        let remainder = val - 11;
+
+        match (remainder, upcard) {
+            (8..=10, _) => Decision::Stand,
+            (7, 2 | 7 | 8) => Decision::Stand,
+            (7, 3..=6) if hand.len() == 2 => Decision::Double,
+            (7, 3..=6) => Decision::Stand,
+            (6, 3..=6) => Decision::Double,
+            (5 | 4, 4..=6) => Decision::Double,
+            (3 | 2, 5 | 6) => Decision::Double,
+            _ => Decision::Hit,
+        }
+    }
+
+    fn decide_hard(hand: &Hand, upcard: u8) -> Decision {
+        let Some(val) = hand.value() else {
+            return Decision::Stand;
+        };
+
+        match (val, upcard) {
+            (17..=21, _) => Decision::Stand,
+            (16, 9..=11) => Decision::Surrender,
+            (15, 10) => Decision::Surrender,
+            (13..=16, 2..=6) => Decision::Stand,
+            (12, 4..=6) => Decision::Stand,
+            (11, 10) => Decision::Double,
+            (11 | 10, 2..=9) => Decision::Double,
+            (9, 3..=6) => Decision::Double,
+            _ => Decision::Hit,
+        }
+    }
+}
+
+impl Strategy for PABasicStrategy {
+    fn bet(&self) -> Vec<Bet> {
+        self.bets.clone()
+    }
+
+    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
+        if hand.is_pair()
+            && Self::decide_pair(hand.first().unwrap().max_value(), upcard.max_value())
+        {
+            return Some(Decision::Split);
+        }
+
+        if hand.is_soft() {
+            return Some(Self::decide_soft(hand, upcard.max_value()));
+        }
+
+        Some(Self::decide_hard(hand, upcard.max_value()))
+    }
+
+    fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {
+        // No internal state to change
+    }
+}
