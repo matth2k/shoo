@@ -120,6 +120,11 @@ impl Rules {
             && (self.double_after_split || hand.split_level() == 0)
     }
 
+    /// Returns true if the hand can be surrendered against the rules
+    pub fn can_surrender(&self, hand: &Hand) -> bool {
+        hand.len() == 2 && self.late_surrender
+    }
+
     /// Returns true if the hand is forced to stand (like splitting aces)
     pub fn must_stand(&self, hand: &Hand) -> bool {
         self.split_aces_one_card
@@ -442,7 +447,7 @@ impl<T: Strategy> Simulator<T> {
                             self.strategies[*strat].decide(self.table.player_hand(*spot), upcard);
                             break 'deciding;
                         }
-                        Decision::Surrender if hand.len() == 2 && self.rules.late_surrender => {
+                        Decision::Surrender if self.rules.can_surrender(hand) => {
                             *outcome = Outcome::Forfeit;
                             break 'deciding;
                         }
