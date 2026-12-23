@@ -99,7 +99,7 @@ impl Strategy for Ploppy {
 }
 
 /// Pad all trials to the length of longest simulation.
-fn pad_trials<T: Clone>(trials: &mut Vec<Vec<T>>) -> usize {
+fn pad_trials<T: Clone>(trials: &mut [Vec<T>]) -> usize {
     let maxlen = trials
         .iter()
         .map(|t| t.len())
