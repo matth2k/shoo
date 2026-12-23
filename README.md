@@ -2,7 +2,7 @@
 [![Docs](https://img.shields.io/badge/docs-github--pages-blue)](https://matth2k.github.io/shoo/)
 [![crates.io](https://img.shields.io/badge/crates.io-github--pages-blue)](https://crates.io/crates/shoo)
 
-# Shoo: A Library for Blackjack training
+# Shoo: A Library for Blackjack trainer development
 
 ## Description
 
