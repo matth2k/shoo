@@ -110,7 +110,7 @@ impl Card {
         self.rank
     }
 
-    /// Get the value(s) of the card ([1, 11] for an ace, [2] for two, etc..)
+    /// Get the value(s) of the card ([1, 11] for an ace, 2 for two, etc..)
     pub fn values(&self) -> &[u8] {
         match self.rank {
             Rank::Ace => &[1, 11],

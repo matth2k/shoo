@@ -1,6 +1,6 @@
 /*!
 
-  A shoe from which to deal cards
+  Combine multiple decks and count them
 
 */
 

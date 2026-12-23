@@ -1,44 +1,7 @@
-use shoo::strategy::{Decision, Rules, Simulator, Strategy};
-use shoo::{Bet, Card, Counter, Hand, HiLoCounter, Rank, table::Outcome};
+use shoo::shoe::{Counter, HiLoCounter};
+use shoo::{Bet, Card, Hand, Rank, table::Outcome};
+use shoo::{Decision, Rules, Simulator, Strategy};
 use std::fmt::Display;
-
-pub struct SometimesHit;
-
-impl Display for SometimesHit {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "SometimesHit")
-    }
-}
-
-impl SometimesHit {
-    fn strat(&self, hand: &Hand, upcard: Card) -> Decision {
-        match hand.value() {
-            Some(11) | Some(10) if !matches!(upcard.rank(), Rank::Ace | Rank::Ten) => {
-                Decision::Double
-            }
-            Some(v) if v <= 11 => Decision::Hit,
-            _ => Decision::Stand,
-        }
-    }
-}
-
-impl Strategy for SometimesHit {
-    fn bet(&self) -> Vec<Bet> {
-        vec![Bet::from(shoo::Chip::Five); 2]
-    }
-
-    fn insure(&self) -> Option<Bet> {
-        None
-    }
-
-    fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision> {
-        Some(self.strat(hand, upcard))
-    }
-
-    fn process(&mut self, _hands: &[Hand], _dealer: &Hand, _outcomes: &[Outcome]) {}
-
-    fn shoe_shuffled(&mut self) {}
-}
 
 pub struct BasicStrategy {
     counter: Option<HiLoCounter>,
