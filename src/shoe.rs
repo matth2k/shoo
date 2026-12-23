@@ -1,6 +1,6 @@
 /*!
 
-  A shoe from which to deal cards
+  Combine multiple decks and count them
 
 */
 
@@ -16,7 +16,7 @@ pub trait Counter {
     /// Clears the counter
     fn clear(&mut self);
 
-    /// Get the current count
+    /// Get the current *true* count
     fn count(&self) -> f32;
 
     /// Update the count with a dealt card

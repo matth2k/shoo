@@ -10,7 +10,7 @@ use std::{
     ops::{Add, AddAssign, Div, Mul, Sub, SubAssign},
 };
 
-/// A chip to place a bet with
+/// A chip that makes up a bet
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Copy)]
 pub enum Chip {
     /// A chip worth 1 unit

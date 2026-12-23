@@ -1,6 +1,6 @@
 /*!
 
-  A blackjack table
+  Holds state of dealer and player hands, the shoe, and computes outcomes
 
 */
 

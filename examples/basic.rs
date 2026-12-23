@@ -13,6 +13,8 @@ fn main() -> std::io::Result<()> {
     let max_penetration = 0.40;
 
     println!("Num decks: {num_decks} Max Pen: {max_penetration} \n\r\n");
+    println!("Controls: Right Arrow = Hit / Start, Down = Stand");
+
     let mut table = Table::new(num_decks, max_penetration, None);
     let mut last_outcome = Some(Outcome::Push);
     loop {
@@ -21,52 +23,50 @@ fn main() -> std::io::Result<()> {
             if key_event.kind != crossterm::event::KeyEventKind::Press {
                 continue;
             }
+
             match key_event.code {
                 KeyCode::Right => {
-                    match last_outcome {
-                        Some(_) => {
-                            table.get_spot();
-                            if table.deal() {
-                                println!("\rShoe reshuffled!            ");
-                            }
-                            if table.peek() {
-                                print!("\rDealer has blackjack!            ");
-                                std::io::stdout().flush()?;
-                                last_outcome = Some(table.get_outcome(0));
-                                table.flip_hole();
-                                table.clear_hands();
-                                continue;
-                            }
+                    if last_outcome.is_some() {
+                        table.get_spot();
+                        if table.deal() {
+                            println!("\rShoe reshuffled!            ");
+                        }
+                        if table.peek() {
+                            print!("\rDealer has blackjack!            ");
+                            std::io::stdout().flush()?;
+                            last_outcome = Some(table.get_outcome(0));
+                            table.flip_hole();
+                            table.clear_hands();
+                            continue;
+                        }
 
-                            if table.player_hand(0).blackjack() {
-                                print!("\rBlackjack!            ");
-                                std::io::stdout().flush()?;
-                                last_outcome = Some(table.get_outcome(0));
-                                table.flip_hole();
-                                table.clear_hands();
-                                continue;
-                            }
+                        if table.player_hand(0).blackjack() {
+                            print!("\rBlackjack!            ");
+                            std::io::stdout().flush()?;
+                            last_outcome = Some(table.get_outcome(0));
+                            table.flip_hole();
+                            table.clear_hands();
+                            continue;
+                        }
 
+                        print!("\r{table}");
+                        std::io::stdout().flush()?;
+                        last_outcome = None;
+                    } else {
+                        // A hit
+                        table.player_hit(0);
+
+                        if table.player_hand(0).busted() {
+                            print!("\rBust!            ");
                             print!("\r{table}");
                             std::io::stdout().flush()?;
-                            last_outcome = None;
+                            last_outcome = Some(table.get_outcome(0));
+                            table.flip_hole();
+                            table.clear_hands();
+                            continue;
                         }
-                        _ => {
-                            // A hit
-                            table.player_hit(0);
-
-                            if table.player_hand(0).busted() {
-                                print!("\rBust!            ");
-                                print!("\r{table}");
-                                std::io::stdout().flush()?;
-                                last_outcome = Some(table.get_outcome(0));
-                                table.flip_hole();
-                                table.clear_hands();
-                                continue;
-                            }
-                            print!("\r{table}");
-                            std::io::stdout().flush()?;
-                        }
+                        print!("\r{table}");
+                        std::io::stdout().flush()?;
                     }
                 }
                 KeyCode::Down => {
@@ -80,7 +80,7 @@ fn main() -> std::io::Result<()> {
                         print!("\r{table}");
                         std::io::stdout().flush()?;
                         // Sleep for one second
-                        std::thread::sleep(std::time::Duration::from_millis(500));
+                        std::thread::sleep(std::time::Duration::from_millis(1000));
                     }
 
                     let outcome = table.get_outcome(0);

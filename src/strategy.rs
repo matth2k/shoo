@@ -22,7 +22,7 @@ pub enum Decision {
     Surrender,
 }
 
-/// Variant of blackjack
+/// Covers the variants of Blackjack
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rules {
     /// The number of decks in the shoe
@@ -140,7 +140,7 @@ impl Default for Rules {
     }
 }
 
-/// Decisions needed to play blackjack
+/// Betting and game actions needed from the player side
 pub trait Strategy: std::fmt::Display {
     /// Place a series of bets/hands in the current context
     fn bet(&self) -> Vec<Bet>;
@@ -153,14 +153,15 @@ pub trait Strategy: std::fmt::Display {
     /// A hook called before the first decision is requested.
     fn dealt_hand(&mut self, _hand: &Hand, _upcard: Card) {}
 
-    /// Make a choice based on the hand and upcard. [None] means the strategy is still "thinking."
-    /// The last call to `decide()` occurs when the player stands, surrenders, doubles, busts, or is force-stood.
+    /// Make a choice based on the current `hand` and `upcard`.
+    /// Returning [None] means the strategy is still undecided.
+    /// The last call to `decide()` occurs when either the player (1) stands, (2) surrenders, (3) doubles, (4) busts, or (5) otherwise cannot draw a card (RSA rule).
     fn decide(&mut self, hand: &Hand, upcard: Card) -> Option<Decision>;
 
-    /// Process the outcomes of all the hands in the last iteration.
+    /// Process the outcomes of all the hands from all players in the last iteration.
     fn process(&mut self, hands: &[Hand], dealer: &Hand, outcomes: &[Outcome]);
 
-    /// Hook for when the cards are shuffled. This is useful for card counting strategies.
+    /// Hook for when the cards are shuffled for advantage play.
     fn shoe_shuffled(&mut self) {}
 }
 
@@ -188,6 +189,54 @@ impl Strategy for Box<dyn Strategy> {
 
 /// Run a blackjack strategy. Invalid doubles fall back to hits, splits to stands, and surrenders to hits.
 /// Invalid bets are ignored.
+/// # Examples
+///
+/// ## Run 10 hands in the sim
+/// ```
+/// use shoo::{Bet, PABasicStrategy, Rules, Simulator};
+///
+/// // Create a simulator with a strategy, bankroll, and rules
+/// let mut simulator = Simulator::new(
+///     PABasicStrategy::new(vec![Bet::from(5)]),
+///     Bet::from(10000),
+///     Rules::default(),
+/// );
+///
+/// // Run the entire simulation for 10 hands in a row
+/// let results = simulator.simulate(10);
+/// assert_eq!(results.len(), 11); // Initial plus 10 hands
+/// assert_eq!(results[0].len(), 1); // Only one strategy
+/// let fin = results[10][0];
+/// println!("Start {}, end {}", 10000, fin);
+/// ```
+///
+/// ## Run a hand step-by-step
+/// ```
+/// use shoo::{Bet, PABasicStrategy, Rules, Simulator};
+///
+/// // Create a simulator with a strategy, bankroll, and rules
+/// let mut simulator = Simulator::new(
+///     PABasicStrategy::new(vec![Bet::from(5)]),
+///     Bet::from(10000),
+///     Rules::default(),
+/// );
+///
+/// // Run the simulation step-by-step
+/// let outcomes = simulator.deal_hand();
+///
+/// if outcomes.is_some() {
+///     println!("Dealer or player had blackjack");
+/// }
+///
+/// let player = simulator.get_strategy_mut(0);
+/// // TODO(user): Users can pause the simulation between decisions.
+///
+/// // Probe the strategy for decisions until this hand is finished
+/// while simulator.continue_hand().is_none() {
+///     // Feel free to inspect the state of the user between decisions
+/// }
+/// assert!(!simulator.hand_in_progress());
+/// ```
 pub struct Simulator<T: Strategy> {
     /// The strategies to run
     strategies: Vec<T>,
@@ -212,7 +261,7 @@ pub type DynSimulator = Simulator<Box<dyn Strategy>>;
 
 impl DynSimulator {
     /// Create a new simulator with the given strategy and bankroll.
-    /// This boxes the strategy to allow the simulator to host multiple strategies of different types.
+    /// Boxes allow the strategy to host multiple types of strategies.
     pub fn new_boxed<S: Strategy + 'static>(strategy: S, bankroll: Bet, rules: Rules) -> Self {
         Simulator::new(Box::new(strategy), bankroll, rules)
     }
@@ -226,6 +275,11 @@ impl DynSimulator {
 
 impl<T: Strategy> Simulator<T> {
     /// Create a new simulator with the given strategy and bankroll
+    ///
+    /// # See also
+    ///
+    /// * [`DynSimulator`] an alias to simulators using different types of strategies simultaneously
+    /// * [`Simulator::new_boxed`] creating the [DynSimulator] type
     pub fn new(strategy: T, bankroll: Bet, rules: Rules) -> Self {
         let bankrolls = vec![bankroll];
         let pen_dev = if rules.random_penetration {
@@ -248,6 +302,11 @@ impl<T: Strategy> Simulator<T> {
     }
 
     /// Add an additional strategy to the simulator
+    ///
+    /// # See also
+    ///
+    /// * [`DynSimulator`] an alias to simulators using different types of strategies simultaneously
+    /// * [`Simulator::insert_boxed`] adding to the [DynSimulator] type
     pub fn insert(&mut self, strategy: T, bankroll: Bet) {
         self.bankrolls.push(bankroll);
         self.strategies.push(strategy);
@@ -401,7 +460,12 @@ impl<T: Strategy> Simulator<T> {
     }
 
     /// Continues the dealt hand in its current state. Will recall the last strategy that is making a decision.
-    /// Returns [Some] if the hand is finished.
+    /// Returns [Some] if the hand is finished. Returns [None] if the hand is still waiting on a player/strategy decision.
+    ///
+    /// # See also
+    ///
+    /// * [`Strategy::decide`] for the decision this method depends on
+    /// * [`Simulator::deal_hand`] to start a hand
     pub fn continue_hand(&mut self) -> Option<Vec<Outcome>> {
         if self.bets.is_empty() {
             return Some(Vec::new());

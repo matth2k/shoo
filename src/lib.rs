@@ -10,11 +10,11 @@ Library for blackjack games and trainers.
 mod bet;
 mod card;
 mod hand;
-mod shoe;
-pub mod strategy;
+pub mod shoe;
+mod strategy;
 pub mod table;
 
 pub use bet::*;
 pub use card::*;
 pub use hand::*;
-pub use shoe::*;
+pub use strategy::*;
