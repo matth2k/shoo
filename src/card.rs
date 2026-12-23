@@ -110,7 +110,11 @@ impl Card {
         self.rank
     }
 
-    /// Get the value(s) of the card ([1, 11] for an ace, 2 for two, etc..)
+    /// Get the value(s) of the card. The slice is only one value, except for the ace ([1, 11]).
+    ///
+    /// # See also
+    ///
+    /// [`Card::max_value`] for the maximum value of a card
     pub fn values(&self) -> &[u8] {
         match self.rank {
             Rank::Ace => &[1, 11],
