@@ -67,7 +67,7 @@ impl Strategy for AlwaysStand {
 }
 ```
 
-A better strategy would use hitting, splitting, doubling of course. Here is something that is vaguely close to basic strategy without counting:
+A better strategy would use hitting, splitting, doubling of course. Here is something that is better than always standing:
 
 ```rust
 /// This is a bad strategy that any good strategy can beat.
