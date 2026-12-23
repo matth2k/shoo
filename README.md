@@ -106,7 +106,7 @@ impl Strategy for Ploppy {
 }
 ```
 
-If you want to simulate advantage play, a.k.a. card counting, you should add that within the `process()` hook. After every hand, the strategy can inspect the winning/losing hands and the dealer hand. Here you would consume the individual cards and add them to the running count. It is as simple as adding a card counter member field. You can even vary how many hands you want to play in `bet()`. I will leave those strategy implementations as an exercise to the reader. Lastly, you can simulate these strategies at a table:
+If you want to simulate advantage play, a.k.a. card counting, you should add that within the `process()` hook. After every hand, the strategy can inspect the winning/losing hands and the dealer hand. It is as simple as adding a card counter as a member field. You can even vary how many hands you want to play in `bet()`. I will leave those strategy implementations as an exercise to the reader. But the [docs](https://matth2k.github.io/shoo/shoo/index.html) should be a good start. To complete the example, you can run these strategies at the table:
 
 ```rust
 use shoo::{Rules, Simulator};
@@ -136,4 +136,4 @@ fn main() {
 
 ## Limitations
 
-Most features of Blackjack rulesets are modeled by this application. You can take a look at the Blackjack rules modeled [here](https://matth2k.github.io/shoo/shoo/strategy/struct.Rules.html). However, the accuracy of simulation is the sole responsibility of the user.
+Most features of Blackjack rulesets are modeled by this application. You can take a look at the Blackjack rules modeled [here](https://matth2k.github.io/shoo/shoo/struct.Rules.html). However, the accuracy of simulation is the sole responsibility of the user.
