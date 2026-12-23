@@ -16,6 +16,8 @@ I was also able to create a basic, animated OpenGL game called [mattjack](https:
 
 ![Mattjack](https://raw.githubusercontent.com/matth2k/mattjack/refs/heads/main/screenshot.png)
 
+Try the game with `cargo install mattjack`.
+
 ## Getting Started w/ The Data Types
 
 Below is a minimal example just to get you started with manipulating blackjack hands:
