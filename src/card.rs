@@ -100,6 +100,11 @@ impl Card {
         Self { suit, rank }
     }
 
+    /// Create the ace of spades
+    pub fn ace_of_spades() -> Self {
+        Self::new(Suit::Spade, Rank::Ace)
+    }
+
     /// Get the suit of the card
     pub fn suit(&self) -> Suit {
         self.suit
