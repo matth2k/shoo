@@ -14,7 +14,7 @@ This simulation was ran with a $100k bankroll for both players and a bet spread 
 
 I was also able to create a basic, animated OpenGL game called [mattjack](https://github.com/matth2k/mattjack):
 
-![Mattjack](https://raw.githubusercontent.com/matth2k/mattjack/refs/heads/main/screenshot.png)
+![Mattjack](https://raw.githubusercontent.com/matth2k/mattjack/refs/heads/main/assets/screenshot.png)
 
 Try the game with `cargo install mattjack`.
 
